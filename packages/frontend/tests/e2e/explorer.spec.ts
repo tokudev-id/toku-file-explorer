@@ -34,10 +34,10 @@ test.describe("Windows Explorer", () => {
     ).toBeVisible();
   });
 
-  test("opens a subfolder from the right panel", async ({ page }) => {
+  test("opens a subfolder from the right panel on double click", async ({ page }) => {
     await page.locator("[data-testid=tree-row]", { hasText: "Documents" }).first().click();
     const panel = page.locator("section[aria-label='Folder contents']");
-    await panel.locator("[data-testid=content-folder]", { hasText: "Work" }).click();
+    await panel.locator("[data-testid=content-folder]", { hasText: "Work" }).dblclick();
     await expect(
       panel.locator("[data-testid=content-folder]", { hasText: "Reports" }),
     ).toBeVisible();
@@ -51,7 +51,49 @@ test.describe("Windows Explorer", () => {
     await result.click();
 
     const panel = page.locator("section[aria-label='Folder contents']");
-    await expect(panel.locator(".contents-title", { hasText: "Reports" })).toBeVisible();
+    await expect(panel.locator("[data-testid=breadcrumb]")).toContainText("Reports");
+  });
+
+  test("navigates up via the breadcrumb", async ({ page }) => {
+    const panel = page.locator("section[aria-label='Folder contents']");
+    await page.getByPlaceholder("Search folders").fill("Reports");
+    await page.locator("[data-testid=search-result]", { hasText: "Reports" }).click();
+
+    // Breadcrumb is Documents / Work / Reports; jump back up to Work.
+    await panel.locator("[data-testid=breadcrumb] button.crumb", { hasText: "Work" }).click();
+    await expect(
+      panel.locator("[data-testid=content-folder]", { hasText: "Reports" }),
+    ).toBeVisible();
+  });
+
+  test("multi-selects and bulk-deletes folders", async ({ page }) => {
+    page.on("dialog", (dialog) => dialog.accept());
+    const stamp = Date.now();
+    const panel = page.locator("section[aria-label='Folder contents']");
+
+    await page.locator("[data-testid=tree-row]", { hasText: "Music" }).first().click();
+    for (const suffix of ["A", "B"]) {
+      await page.locator("[data-testid=action-new-folder]").click();
+      await page.locator("[data-testid=name-modal] input").fill(`Bulk ${suffix} ${stamp}`);
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(
+        panel.locator("[data-testid=content-folder]", { hasText: `Bulk ${suffix} ${stamp}` }),
+      ).toBeVisible();
+    }
+
+    await panel.locator("[data-testid=content-folder]", { hasText: `Bulk A ${stamp}` }).click();
+    await panel
+      .locator("[data-testid=content-folder]", { hasText: `Bulk B ${stamp}` })
+      .click({ modifiers: ["ControlOrMeta"] });
+    await expect(page.locator("[data-testid=selection-bar]")).toContainText("2 selected");
+
+    await page.locator("[data-testid=delete-selected]").click();
+    await expect(
+      panel.locator("[data-testid=content-folder]", { hasText: `Bulk A ${stamp}` }),
+    ).toHaveCount(0);
+    await expect(
+      panel.locator("[data-testid=content-folder]", { hasText: `Bulk B ${stamp}` }),
+    ).toHaveCount(0);
   });
 
   test("creates a new folder from the toolbar", async ({ page }) => {

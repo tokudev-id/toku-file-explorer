@@ -159,6 +159,32 @@ provide(ExplorerContextKey, {
   },
 });
 
+// --- breadcrumb (derived from the in-memory tree, no extra request) --------
+const breadcrumb = computed(() => {
+  const crumbs: Array<{ id: number; name: string }> = [];
+  let id: number | null = tree.selectedId.value;
+  while (id !== null) {
+    const node = tree.getNode(id);
+    if (!node) break;
+    crumbs.unshift({ id: node.folder.id, name: node.folder.name });
+    id = node.folder.parentId;
+  }
+  return crumbs;
+});
+
+function onBreadcrumbNavigate(id: number): void {
+  tree.select(id);
+}
+
+function onDeleteSelected(
+  targets: Array<{ kind: "folder" | "file"; id: number; name: string }>,
+): void {
+  if (targets.length === 0) return;
+  const label = targets.length === 1 ? `"${targets[0]!.name}"` : `${targets.length} items`;
+  if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+  void actions.deleteMany(targets);
+}
+
 // --- panel + search handlers -----------------------------------------------
 function onOpenFolder(folder: FolderDto): void {
   if (folder.parentId !== null) tree.expand(folder.parentId);
@@ -211,11 +237,14 @@ function onDownload(file: FileDto): void {
           :loading="contents.loading.value"
           :error="contents.error.value"
           :can-paste="clipboard.hasEntry.value"
+          :path="breadcrumb"
           @open-folder="onOpenFolder"
+          @navigate="onBreadcrumbNavigate"
           @new-folder="onToolbarNewFolder"
           @upload="onUpload"
           @paste="onPaste"
           @download="onDownload"
+          @delete-selected="onDeleteSelected"
         />
       </main>
     </div>

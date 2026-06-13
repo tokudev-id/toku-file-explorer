@@ -74,6 +74,16 @@ export function useExplorerActions({ tree, refreshContents, clipboard, notify }:
         notify("success", "File deleted");
       }),
 
+    deleteMany: (targets: Array<{ kind: "folder" | "file"; id: number }>) =>
+      run(async () => {
+        for (const target of targets) {
+          if (target.kind === "folder") await foldersApi.remove(target.id);
+          else await filesApi.remove(target.id);
+        }
+        await Promise.all([refreshTree(), refreshContents()]);
+        notify("success", `Deleted ${targets.length} item${targets.length === 1 ? "" : "s"}`);
+      }),
+
     moveFile: (id: number, targetFolderId: number) =>
       run(async () => {
         await filesApi.move(id, targetFolderId);
