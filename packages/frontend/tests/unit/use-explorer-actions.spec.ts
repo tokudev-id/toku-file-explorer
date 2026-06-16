@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
 
 vi.mock("@/api/folders", () => ({
   foldersApi: { create: vi.fn(), move: vi.fn(), copy: vi.fn(), remove: vi.fn() },
 }));
 vi.mock("@/api/files", () => ({
-  filesApi: { move: vi.fn(), copy: vi.fn() },
+  filesApi: { move: vi.fn(), copy: vi.fn(), remove: vi.fn() },
 }));
 
 import { foldersApi } from "@/api/folders";
 import { filesApi } from "@/api/files";
 import { useExplorerActions } from "@/composables/use-explorer-actions";
 import { useClipboard } from "@/composables/use-clipboard";
-import { ref } from "vue";
 
 const create = foldersApi.create as ReturnType<typeof vi.fn>;
 const folderMove = foldersApi.move as ReturnType<typeof vi.fn>;
@@ -29,10 +29,8 @@ function setup() {
 }
 
 beforeEach(() => {
-  create.mockReset().mockResolvedValue({ id: 9, name: "New", parentId: 1, hasChildren: false });
-  folderMove.mockReset().mockResolvedValue({});
-  folderCopy.mockReset().mockResolvedValue({});
-  fileMove.mockReset().mockResolvedValue({});
+  for (const fn of [create, folderMove, folderCopy, fileMove]) fn.mockReset().mockResolvedValue({});
+  create.mockResolvedValue({ id: 9, name: "New", parentId: 1, hasChildren: false });
 });
 
 describe("useExplorerActions", () => {
@@ -52,16 +50,32 @@ describe("useExplorerActions", () => {
     expect(notify).toHaveBeenCalledWith("error", expect.any(String));
   });
 
-  it("pastes a copied folder via the copy endpoint", async () => {
-    const { actions, clipboard } = setup();
-    clipboard.copy("folder", 5, "Docs");
-    await actions.paste(2);
+  it("transfers items by copying when copy=true", async () => {
+    const { actions } = setup();
+    await actions.transfer(
+      [
+        { kind: "folder", id: 5, fromParent: 1 },
+        { kind: "file", id: 8, fromParent: 1 },
+      ],
+      2,
+      true,
+    );
     expect(folderCopy).toHaveBeenCalledWith(5, 2);
+    expect(filesApi.copy).toHaveBeenCalledWith(8, 2);
   });
 
-  it("pastes a cut file via the move endpoint and clears the clipboard", async () => {
+  it("moves items and can move them back (undo)", async () => {
+    const { actions } = setup();
+    const items = [{ kind: "folder" as const, id: 5, fromParent: 1 }];
+    await actions.transfer(items, 2, false);
+    expect(folderMove).toHaveBeenCalledWith(5, 2);
+    await actions.transferBack(items);
+    expect(folderMove).toHaveBeenCalledWith(5, 1);
+  });
+
+  it("pastes a cut batch via move and clears the clipboard", async () => {
     const { actions, clipboard } = setup();
-    clipboard.cut("file", 8, "a.txt");
+    clipboard.cut([{ kind: "file", id: 8, name: "a.txt" }]);
     await actions.paste(2);
     expect(fileMove).toHaveBeenCalledWith(8, 2);
     expect(clipboard.hasEntry.value).toBe(false);

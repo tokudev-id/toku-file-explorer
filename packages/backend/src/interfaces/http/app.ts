@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { swagger } from "@elysiajs/swagger";
-import type { ErrorResponse } from "@infokes/shared";
+import type { ErrorResponse } from "@toku/shared";
 import { ConflictError, DomainError, NotFoundError, ValidationError } from "../../domain/errors";
 import type { FolderService } from "../../application/folder-service";
 import type { FileService } from "../../application/file-service";
@@ -32,7 +32,7 @@ export function buildApp(
       swagger({
         path: "/docs",
         documentation: {
-          info: { title: "Infokes Explorer API", version: "1.0.0" },
+          info: { title: "Toku Explorer API", version: "1.0.0" },
         },
       }),
     )

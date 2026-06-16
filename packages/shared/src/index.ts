@@ -40,7 +40,7 @@ export interface FolderSearchResultDto {
   folder: FolderDto;
   /** Ancestor folder ids ordered from root to the direct parent. */
   ancestorIds: number[];
-  /** Human readable location, e.g. "Documents / Projects / Infokes". */
+  /** Human readable location, e.g. "Documents / Projects / Toku". */
   path: string;
 }
 

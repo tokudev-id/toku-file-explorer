@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref } from "vue";
+import { computed, inject, nextTick, ref } from "vue";
 import { FolderTreeKey } from "@/composables/tree-key";
 import {
   ExplorerContextKey,
@@ -18,8 +18,13 @@ const explorer = inject(ExplorerContextKey, null);
 
 const node = computed(() => tree.getNode(props.id));
 const isSelected = computed(() => tree.selectedId.value === props.id);
+const isFocused = computed(() => tree.focusedId.value === props.id);
 const indent = computed(() => `${props.depth * 16 + 8}px`);
 const isDropTarget = ref(false);
+
+const editing = ref(false);
+const draft = ref("");
+const input = ref<HTMLInputElement | null>(null);
 
 function onSelect(): void {
   tree.select(props.id);
@@ -39,17 +44,43 @@ function onContextMenu(event: MouseEvent): void {
   );
 }
 
+// --- inline rename (double-click the label) --------------------------------
+function startRename(): void {
+  const folder = node.value?.folder;
+  if (!folder) return;
+  draft.value = folder.name;
+  editing.value = true;
+  void nextTick(() => input.value?.focus());
+}
+
+function commitRename(): void {
+  if (!editing.value) return;
+  editing.value = false;
+  const name = draft.value.trim();
+  const folder = node.value?.folder;
+  if (folder && name.length > 0 && name !== folder.name) {
+    explorer?.renameFolder(props.id, name);
+  }
+}
+
+function cancelRename(): void {
+  editing.value = false;
+}
+
+// --- drag and drop ----------------------------------------------------------
 function onDragStart(event: DragEvent): void {
-  writeDragPayload(event, { kind: "folder", id: props.id });
+  const folder = node.value?.folder;
+  writeDragPayload(event, [{ kind: "folder", id: props.id, fromParent: folder?.parentId ?? null }]);
 }
 
 function onDrop(event: DragEvent): void {
   isDropTarget.value = false;
   if (!explorer) return;
-  const payload = readDragPayload(event);
-  if (payload) {
+  const items = readDragPayload(event);
+  if (items) {
     event.preventDefault();
-    explorer.handleDrop(props.id, payload);
+    // Alt held while dropping copies instead of moving (Finder convention).
+    explorer.handleDrop(props.id, items, event.altKey);
   }
 }
 </script>
@@ -58,11 +89,14 @@ function onDrop(event: DragEvent): void {
   <div
     v-if="node"
     class="tree-row"
-    :class="{ 'is-selected': isSelected, 'is-drop-target': isDropTarget }"
+    :class="{ 'is-selected': isSelected, 'is-focused': isFocused, 'is-drop-target': isDropTarget }"
     :style="{ paddingLeft: indent }"
     role="treeitem"
     :aria-expanded="node.folder.hasChildren ? node.expanded : undefined"
+    :aria-selected="isSelected"
     data-testid="tree-row"
+    :data-row-id="id"
+    :tabindex="isFocused ? 0 : -1"
     draggable="true"
     @click="onSelect"
     @contextmenu="onContextMenu"
@@ -90,7 +124,22 @@ function onDrop(event: DragEvent): void {
         :size="16"
       />
     </span>
-    <span class="tree-label">{{ node.folder.name }}</span>
+
+    <input
+      v-if="editing"
+      ref="input"
+      v-model="draft"
+      class="tree-rename"
+      data-testid="tree-rename"
+      @click.stop
+      @keydown.enter.stop.prevent="commitRename"
+      @keydown.esc.stop.prevent="cancelRename"
+      @keydown.stop
+      @blur="commitRename"
+    />
+    <span v-else class="tree-label" data-testid="tree-label" @dblclick.stop="startRename">
+      {{ node.folder.name }}
+    </span>
   </div>
 </template>
 
@@ -105,6 +154,7 @@ function onDrop(event: DragEvent): void {
   user-select: none;
   color: var(--text);
   border-radius: 4px;
+  outline: none;
 }
 
 .tree-row:hover {
@@ -114,6 +164,14 @@ function onDrop(event: DragEvent): void {
 .tree-row.is-selected {
   background: var(--row-selected);
   color: var(--row-selected-text);
+}
+
+.tree-row.is-focused:not(.is-selected) {
+  background: var(--row-hover);
+}
+
+.tree-row.is-focused {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .tree-row.is-drop-target {
@@ -157,5 +215,16 @@ function onDrop(event: DragEvent): void {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tree-rename {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 1px 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--text);
 }
 </style>

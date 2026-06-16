@@ -1,4 +1,5 @@
 import { SQL } from "bun";
+import { rm } from "node:fs/promises";
 import { loadConfig } from "../config/env";
 
 /**
@@ -59,7 +60,7 @@ const TREE: FolderSeed[] = [
     name: "Projects",
     children: [
       {
-        name: "infokes-explorer",
+        name: "toku-explorer",
         children: [
           {
             name: "packages",
@@ -195,6 +196,10 @@ async function seed(): Promise<void> {
 
   try {
     await sql`TRUNCATE files, folders RESTART IDENTITY CASCADE`;
+    // Seeding is a full reset: drop any previously uploaded bytes so the disk
+    // does not keep orphans whose database rows have just been truncated.
+    await rm(config.storageDir, { recursive: true, force: true });
+
     for (const node of TREE) {
       await seedNode(sql, node, null);
     }

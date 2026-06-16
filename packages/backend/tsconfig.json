@@ -4,7 +4,7 @@
     "baseUrl": ".",
     "types": ["bun-types"],
     "paths": {
-      "@infokes/shared": ["../shared/src/index.ts"]
+      "@toku/shared": ["../shared/src/index.ts"]
     }
   },
   "include": ["src", "tests"]

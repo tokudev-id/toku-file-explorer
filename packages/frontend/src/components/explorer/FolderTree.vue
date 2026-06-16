@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { FolderTreeKey } from "@/composables/tree-key";
 import FolderRow from "./FolderRow.vue";
 
@@ -44,6 +44,89 @@ const endIndex = computed(() => {
 
 const windowRows = computed(() => rows.value.slice(startIndex.value, endIndex.value));
 const offsetY = computed(() => startIndex.value * ROW_HEIGHT);
+
+// Scroll a row (by id) into view, adjusting the virtual window if needed.
+function ensureVisible(id: number | null): void {
+  const el = viewport.value;
+  if (id === null || !el) return;
+  const index = rows.value.findIndex((row) => row.id === id);
+  if (index < 0) return;
+  const top = index * ROW_HEIGHT;
+  const bottom = top + ROW_HEIGHT;
+  if (top < el.scrollTop) el.scrollTop = top;
+  else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+}
+
+function focusRow(id: number | null): void {
+  if (id === null) return;
+  void nextTick(() => {
+    viewport.value?.querySelector<HTMLElement>(`[data-row-id="${id}"]`)?.focus();
+  });
+}
+
+// Keyboard navigation for the whole tree (WAI-ARIA treeitem pattern).
+function onKeydown(event: KeyboardEvent): void {
+  const focused = tree.focusedId.value;
+  switch (event.key) {
+    case "ArrowDown":
+      event.preventDefault();
+      tree.moveFocus(1);
+      break;
+    case "ArrowUp":
+      event.preventDefault();
+      tree.moveFocus(-1);
+      break;
+    case "ArrowRight": {
+      if (focused === null) return;
+      const node = tree.getNode(focused);
+      if (node?.folder.hasChildren && !node.expanded) {
+        event.preventDefault();
+        tree.expand(focused);
+      }
+      break;
+    }
+    case "ArrowLeft": {
+      if (focused === null) return;
+      const node = tree.getNode(focused);
+      if (node?.expanded) {
+        event.preventDefault();
+        tree.collapse(focused);
+      }
+      break;
+    }
+    case "Enter":
+    case " ":
+      if (focused !== null) {
+        event.preventDefault();
+        tree.select(focused);
+      }
+      break;
+  }
+}
+
+// Focusing follows the focused id; selection scrolls into view on reveal.
+watch(
+  () => tree.focusedId.value,
+  (id) => {
+    ensureVisible(id);
+    focusRow(id);
+  },
+);
+watch(
+  () => tree.selectedId.value,
+  (id) => ensureVisible(id),
+);
+
+// Give the tree an initial focus target once it has loaded.
+watch(
+  () => tree.isReady.value,
+  (ready) => {
+    if (ready && tree.focusedId.value === null && rows.value.length > 0) {
+      tree.focusedId.value = rows.value[0]!.id;
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -56,7 +139,7 @@ const offsetY = computed(() => startIndex.value * ROW_HEIGHT);
       </div>
     </div>
 
-    <div ref="viewport" class="tree-viewport" @scroll="onScroll">
+    <div ref="viewport" class="tree-viewport" @scroll="onScroll" @keydown="onKeydown">
       <p v-if="tree.loading.value && !tree.isReady.value" class="tree-state">Loading folders</p>
       <p v-else-if="tree.error.value && !tree.isReady.value" class="tree-state tree-state--error">
         {{ tree.error.value }}

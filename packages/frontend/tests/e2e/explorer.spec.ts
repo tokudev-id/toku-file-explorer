@@ -67,7 +67,6 @@ test.describe("Windows Explorer", () => {
   });
 
   test("multi-selects and bulk-deletes folders", async ({ page }) => {
-    page.on("dialog", (dialog) => dialog.accept());
     const stamp = Date.now();
     const panel = page.locator("section[aria-label='Folder contents']");
 
@@ -88,6 +87,7 @@ test.describe("Windows Explorer", () => {
     await expect(page.locator("[data-testid=selection-bar]")).toContainText("2 selected");
 
     await page.locator("[data-testid=delete-selected]").click();
+    await page.locator("[data-testid=confirm-ok]").click();
     await expect(
       panel.locator("[data-testid=content-folder]", { hasText: `Bulk A ${stamp}` }),
     ).toHaveCount(0);
@@ -122,8 +122,55 @@ test.describe("Windows Explorer", () => {
     await expect(panel.locator("[data-testid=content-file]", { hasText: fileName })).toBeVisible();
   });
 
-  test("deletes a folder through the context menu", async ({ page }) => {
-    page.on("dialog", (dialog) => dialog.accept());
+  test("previews an uploaded file in the viewer instead of a new tab", async ({ page }) => {
+    const fileName = `view-${Date.now()}.txt`;
+    const panel = page.locator("section[aria-label='Folder contents']");
+
+    await page.locator("[data-testid=tree-row]", { hasText: "Downloads" }).first().click();
+    await page.locator("[data-testid=file-input]").setInputFiles({
+      name: fileName,
+      mimeType: "text/plain",
+      buffer: Buffer.from("preview me inline"),
+    });
+
+    await panel.locator("[data-testid=content-file]", { hasText: fileName }).dblclick();
+    const viewer = page.locator("[data-testid=file-viewer]");
+    await expect(viewer).toBeVisible();
+    await expect(viewer).toContainText("preview me inline");
+    await page.locator("[data-testid=viewer-close]").click();
+    await expect(viewer).toHaveCount(0);
+  });
+
+  test("collapses and expands a folder with arrow keys", async ({ page }) => {
+    const docRow = page.locator("[data-testid=tree-row]", { hasText: "Documents" }).first();
+    const work = page.locator("[data-testid=tree-row]", { hasText: "Work" });
+
+    await docRow.click();
+    await expect(work).toBeVisible();
+    await docRow.press("ArrowLeft");
+    await expect(work).toHaveCount(0);
+    await docRow.press("ArrowRight");
+    await expect(work).toBeVisible();
+  });
+
+  test("previews JSON pretty-printed", async ({ page }) => {
+    const fileName = `data-${Date.now()}.json`;
+    const panel = page.locator("section[aria-label='Folder contents']");
+
+    await page.locator("[data-testid=tree-row]", { hasText: "Downloads" }).first().click();
+    await page.locator("[data-testid=file-input]").setInputFiles({
+      name: fileName,
+      mimeType: "application/json",
+      buffer: Buffer.from('{"name":"toku","nested":{"ok":true}}'),
+    });
+
+    await panel.locator("[data-testid=content-file]", { hasText: fileName }).dblclick();
+    const text = page.locator("[data-testid=viewer-text]");
+    await expect(text).toBeVisible();
+    await expect(text).toContainText('"name": "toku"');
+  });
+
+  test("deletes a folder through the context menu and confirm dialog", async ({ page }) => {
     const name = `Delete Me ${Date.now()}`;
     const panel = page.locator("section[aria-label='Folder contents']");
 
@@ -137,7 +184,15 @@ test.describe("Windows Explorer", () => {
 
     await created.click({ button: "right" });
     await page.getByText("Delete", { exact: true }).click();
+    await expect(page.locator("[data-testid=confirm-dialog]")).toBeVisible();
+    await page.locator("[data-testid=confirm-ok]").click();
 
     await expect(panel.locator("[data-testid=content-folder]", { hasText: name })).toHaveCount(0);
+  });
+
+  test("toggles dark mode", async ({ page }) => {
+    await expect(page.locator(".app-root")).not.toHaveClass(/dark/);
+    await page.locator("[data-testid=theme-toggle]").click();
+    await expect(page.locator(".app-root")).toHaveClass(/dark/);
   });
 });

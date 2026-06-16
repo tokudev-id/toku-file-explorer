@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { NInput } from "naive-ui";
-import type { FolderSearchResultDto } from "@infokes/shared";
+import type { FolderSearchResultDto } from "@toku/shared";
 
 defineProps<{
   modelValue: string;

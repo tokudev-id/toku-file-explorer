@@ -10,7 +10,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "@infokes/shared": fileURLToPath(new URL("../shared/src/index.ts", import.meta.url)),
+      "@toku/shared": fileURLToPath(new URL("../shared/src/index.ts", import.meta.url)),
     },
   },
   server: {

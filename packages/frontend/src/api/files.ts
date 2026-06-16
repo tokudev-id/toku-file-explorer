@@ -1,8 +1,19 @@
-import type { FileDto, ItemResponse } from "@infokes/shared";
-import { API_BASE_URL, request } from "./client";
+import type { CollectionResponse, FileDto, ItemResponse } from "@toku/shared";
+import { API_BASE_URL, request, toQuery } from "./client";
 
 /** Typed wrapper over the file endpoints. */
 export const filesApi = {
+  /** A page of files in a folder (for "load more"). */
+  async list(
+    folderId: number,
+    limit: number,
+    offset: number,
+  ): Promise<CollectionResponse<FileDto>> {
+    return request<CollectionResponse<FileDto>>(
+      `/folders/${folderId}/files${toQuery({ limit, offset })}`,
+    );
+  },
+
   async upload(folderId: number, file: File): Promise<FileDto> {
     const form = new FormData();
     form.append("file", file);

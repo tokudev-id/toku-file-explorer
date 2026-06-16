@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
-import type { FolderContentsDto } from "@infokes/shared";
+import type { FolderContentsDto } from "@toku/shared";
 import ContentsPanel from "@/components/explorer/ContentsPanel.vue";
 
 const contents: FolderContentsDto = {
@@ -35,9 +35,23 @@ describe("ContentsPanel", () => {
     expect(wrapper.text()).toContain("Select a folder");
   });
 
-  it("shows a loading state", () => {
+  it("shows a loading skeleton before contents arrive", () => {
     const wrapper = mount(ContentsPanel, { props: { contents: null, loading: true, error: null } });
-    expect(wrapper.text()).toContain("Loading");
+    expect(wrapper.find("[data-testid=skeleton]").exists()).toBe(true);
+  });
+
+  it("sorts files by size when the size sort is chosen", async () => {
+    const wrapper = mountPanel();
+    await wrapper.find("[data-testid=sort-size]").trigger("click");
+    // Only one file here, but the control should toggle active state.
+    expect(wrapper.find("[data-testid=sort-size]").classes()).toContain("is-active");
+  });
+
+  it("filters items by name", async () => {
+    const wrapper = mountPanel();
+    await wrapper.find("[data-testid=filter-input] input").setValue("Reports");
+    expect(wrapper.findAll("[data-testid=content-folder]")).toHaveLength(1);
+    expect(wrapper.findAll("[data-testid=content-file]")).toHaveLength(0);
   });
 
   it("renders subfolders and files with a human-readable size", () => {
@@ -51,16 +65,21 @@ describe("ContentsPanel", () => {
 
   it("opens a subfolder on double click", async () => {
     const wrapper = mountPanel();
-    await wrapper.find("[data-testid=content-folder]").trigger("dblclick");
+    const reports = wrapper
+      .findAll("[data-testid=content-folder]")
+      .find((row) => row.text().includes("Reports"))!;
+    await reports.trigger("dblclick");
     const emitted = wrapper.emitted("openFolder");
     expect(emitted).toBeTruthy();
     expect(emitted![0]![0]).toMatchObject({ id: 3, name: "Reports" });
   });
 
-  it("downloads a file on double click", async () => {
+  it("opens the file viewer on double click", async () => {
     const wrapper = mountPanel();
     await wrapper.find("[data-testid=content-file]").trigger("dblclick");
-    expect(wrapper.emitted("download")).toBeTruthy();
+    const emitted = wrapper.emitted("viewFile");
+    expect(emitted).toBeTruthy();
+    expect(emitted![0]![0]).toMatchObject({ id: 1, name: "budget.xlsx" });
   });
 
   it("marks an item selected on click without showing the bulk bar", async () => {

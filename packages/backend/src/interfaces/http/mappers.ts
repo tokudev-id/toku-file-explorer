@@ -1,4 +1,4 @@
-import type { FileDto, FolderDto, FolderSearchResultDto } from "@infokes/shared";
+import type { FileDto, FolderDto, FolderSearchResultDto } from "@toku/shared";
 import type { Folder } from "../../domain/entities/folder";
 import type { FileItem } from "../../domain/entities/file";
 import type { FolderWithAncestors } from "../../application/folder-service";

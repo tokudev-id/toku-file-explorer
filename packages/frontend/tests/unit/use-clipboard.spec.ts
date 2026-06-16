@@ -5,25 +5,30 @@ describe("useClipboard", () => {
   it("starts empty", () => {
     const clipboard = useClipboard();
     expect(clipboard.hasEntry.value).toBe(false);
-    expect(clipboard.entry.value).toBeNull();
+    expect(clipboard.count.value).toBe(0);
   });
 
-  it("records a copy with mode copy", () => {
+  it("copies a batch in copy mode", () => {
     const clipboard = useClipboard();
-    clipboard.copy("folder", 3, "Reports");
-    expect(clipboard.entry.value).toEqual({ kind: "folder", id: 3, name: "Reports", mode: "copy" });
+    clipboard.copy([
+      { kind: "folder", id: 3, name: "Reports" },
+      { kind: "file", id: 7, name: "a.txt" },
+    ]);
+    expect(clipboard.mode.value).toBe("copy");
+    expect(clipboard.count.value).toBe(2);
     expect(clipboard.hasEntry.value).toBe(true);
   });
 
-  it("records a cut with mode cut", () => {
+  it("cuts a batch in cut mode", () => {
     const clipboard = useClipboard();
-    clipboard.cut("file", 7, "a.txt");
-    expect(clipboard.entry.value?.mode).toBe("cut");
+    clipboard.cut([{ kind: "file", id: 7, name: "a.txt" }]);
+    expect(clipboard.mode.value).toBe("cut");
+    expect(clipboard.items.value).toHaveLength(1);
   });
 
-  it("clears the entry", () => {
+  it("clears the batch", () => {
     const clipboard = useClipboard();
-    clipboard.copy("file", 1, "x");
+    clipboard.copy([{ kind: "file", id: 1, name: "x" }]);
     clipboard.clear();
     expect(clipboard.hasEntry.value).toBe(false);
   });

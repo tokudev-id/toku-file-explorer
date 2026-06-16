@@ -1,22 +1,26 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, reactive } from "vue";
-import { NDropdown, useMessage, type DropdownOption } from "naive-ui";
-import type { FileDto, FolderDto, FolderSearchResultDto } from "@infokes/shared";
+import { computed, inject, onMounted, provide, reactive } from "vue";
+import { NButton, NDropdown, useMessage, type DropdownOption } from "naive-ui";
+import type { FileDto, FolderDto, FolderSearchResultDto } from "@toku/shared";
 import { useFolderTree } from "@/composables/use-folder-tree";
 import { useFolderContents } from "@/composables/use-folder-contents";
 import { useFolderSearch } from "@/composables/use-folder-search";
 import { useClipboard } from "@/composables/use-clipboard";
 import { useExplorerActions } from "@/composables/use-explorer-actions";
 import { FolderTreeKey } from "@/composables/tree-key";
+import { ThemeKey } from "@/composables/theme";
 import {
   ExplorerContextKey,
   type ContextTarget,
-  type DragPayload,
+  type DragItem,
 } from "@/composables/explorer-context";
 import FolderTree from "./FolderTree.vue";
-import ContentsPanel from "./ContentsPanel.vue";
+import ContentsPanel, { type BulkTarget } from "./ContentsPanel.vue";
 import SearchBar from "./SearchBar.vue";
 import NameModal from "@/components/ui/NameModal.vue";
+import FileViewer from "@/components/ui/FileViewer.vue";
+import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
+import UndoBar from "@/components/ui/UndoBar.vue";
 
 const tree = useFolderTree();
 provide(FolderTreeKey, tree);
@@ -25,6 +29,7 @@ const contents = useFolderContents(tree.selectedId);
 const search = useFolderSearch();
 const clipboard = useClipboard();
 const message = useMessage();
+const theme = inject(ThemeKey, null);
 
 const actions = useExplorerActions({
   tree,
@@ -48,19 +53,51 @@ const modal = reactive<{
 }>({ show: false, mode: "new-folder", title: "", initial: "", targetId: null });
 
 function openModal(mode: ModalMode, title: string, targetId: number | null, initial = ""): void {
-  modal.mode = mode;
-  modal.title = title;
-  modal.targetId = targetId;
-  modal.initial = initial;
-  modal.show = true;
+  Object.assign(modal, { mode, title, targetId, initial, show: true });
 }
 
 function onModalSubmit(name: string): void {
   if (modal.mode === "new-folder") void actions.createFolder(modal.targetId, name);
-  else if (modal.mode === "rename-folder" && modal.targetId !== null)
-    void actions.renameFolder(modal.targetId, name);
-  else if (modal.mode === "rename-file" && modal.targetId !== null)
-    void actions.renameFile(modal.targetId, name);
+  else if (modal.targetId === null) return;
+  else if (modal.mode === "rename-folder") void actions.renameFolder(modal.targetId, name);
+  else void actions.renameFile(modal.targetId, name);
+}
+
+// --- confirm dialog ---------------------------------------------------------
+const confirm = reactive<{
+  show: boolean;
+  title: string;
+  message: string;
+  action: (() => void) | null;
+}>({ show: false, title: "", message: "", action: null });
+
+function askConfirm(title: string, msg: string, action: () => void): void {
+  Object.assign(confirm, { show: true, title, message: msg, action });
+}
+
+function onConfirm(): void {
+  confirm.action?.();
+}
+
+// --- undo snackbar ----------------------------------------------------------
+const undo = reactive<{ show: boolean; message: string; action: (() => void) | null }>({
+  show: false,
+  message: "",
+  action: null,
+});
+let undoTimer: ReturnType<typeof setTimeout> | null = null;
+
+function showUndo(msg: string, action: () => void): void {
+  undo.show = true;
+  undo.message = msg;
+  undo.action = action;
+  if (undoTimer) clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => (undo.show = false), 7000);
+}
+
+function onUndo(): void {
+  undo.action?.();
+  undo.show = false;
 }
 
 // --- right-click context menu ----------------------------------------------
@@ -74,36 +111,38 @@ const menu = reactive<{ show: boolean; x: number; y: number; target: ContextTarg
 const menuOptions = computed<DropdownOption[]>(() => {
   const target = menu.target;
   if (!target) return [];
-  if (target.kind === "folder") {
-    const options: DropdownOption[] = [
-      { label: "Open", key: "open" },
-      { label: "New subfolder", key: "new-subfolder" },
-      { label: "Rename", key: "rename" },
-      { label: "Copy", key: "copy" },
-      { label: "Cut", key: "cut" },
-    ];
-    if (clipboard.hasEntry.value) options.push({ label: "Paste into", key: "paste" });
-    options.push({ type: "divider", key: "d" }, { label: "Delete", key: "delete" });
-    return options;
+  const options: DropdownOption[] =
+    target.kind === "folder"
+      ? [
+          { label: "Open", key: "open" },
+          { label: "New subfolder", key: "new-subfolder" },
+          { label: "Rename", key: "rename" },
+          { label: "Copy", key: "copy" },
+          { label: "Cut", key: "cut" },
+        ]
+      : [
+          { label: "Open", key: "open" },
+          { label: "Download", key: "download" },
+          { label: "Rename", key: "rename" },
+          { label: "Copy", key: "copy" },
+          { label: "Cut", key: "cut" },
+        ];
+  if (clipboard.hasEntry.value && target.kind === "folder") {
+    options.push({ label: "Paste into", key: "paste" });
   }
-  return [
-    { label: "Download", key: "download" },
-    { label: "Rename", key: "rename" },
-    { label: "Copy", key: "copy" },
-    { label: "Cut", key: "cut" },
-    { type: "divider", key: "d" },
-    { label: "Delete", key: "delete" },
-  ];
+  options.push({ type: "divider", key: "d" }, { label: "Delete", key: "delete" });
+  return options;
 });
 
 function onMenuSelect(key: string): void {
   const target = menu.target;
   menu.show = false;
   if (!target) return;
+  const one = [{ kind: target.kind, id: target.id, name: target.name }];
 
   switch (key) {
     case "open":
-      tree.select(target.id);
+      if (target.kind === "folder") tree.select(target.id);
       break;
     case "new-subfolder":
       openModal("new-folder", "New folder", target.id);
@@ -117,11 +156,11 @@ function onMenuSelect(key: string): void {
       );
       break;
     case "copy":
-      clipboard.copy(target.kind, target.id, target.name);
+      clipboard.copy(one);
       message.info(`Copied "${target.name}"`);
       break;
     case "cut":
-      clipboard.cut(target.kind, target.id, target.name);
+      clipboard.cut(one);
       message.info(`Cut "${target.name}"`);
       break;
     case "paste":
@@ -131,30 +170,28 @@ function onMenuSelect(key: string): void {
       actions.download(target.id);
       break;
     case "delete":
-      confirmDelete(target);
+      askConfirm("Delete", `Delete "${target.name}"? This cannot be undone.`, () =>
+        actions.deleteMany(one),
+      );
       break;
   }
 }
 
-function confirmDelete(target: ContextTarget): void {
-  const ok = window.confirm(`Delete "${target.name}"? This cannot be undone.`);
-  if (!ok) return;
-  if (target.kind === "folder") void actions.deleteFolder(target.id);
-  else void actions.deleteFile(target.id);
-}
-
 provide(ExplorerContextKey, {
   openMenu(target: ContextTarget, event: MouseEvent) {
-    menu.target = target;
-    menu.x = event.clientX;
-    menu.y = event.clientY;
-    menu.show = true;
+    Object.assign(menu, { target, x: event.clientX, y: event.clientY, show: true });
   },
-  handleDrop(targetFolderId: number, payload: DragPayload) {
-    if (payload.kind === "folder") {
-      if (payload.id !== targetFolderId) void actions.moveFolder(payload.id, targetFolderId);
-    } else {
-      void actions.moveFile(payload.id, targetFolderId);
+  renameFolder(id: number, name: string) {
+    void actions.renameFolder(id, name);
+  },
+  handleDrop(targetFolderId: number, items: DragItem[], copy: boolean) {
+    const valid = items.filter((it) => !(it.kind === "folder" && it.id === targetFolderId));
+    if (valid.length === 0) return;
+    void actions.transfer(valid, targetFolderId, copy);
+    if (!copy) {
+      showUndo(`Moved ${valid.length} item${valid.length === 1 ? "" : "s"}`, () =>
+        actions.transferBack(valid),
+      );
     }
   },
 });
@@ -176,13 +213,30 @@ function onBreadcrumbNavigate(id: number): void {
   tree.select(id);
 }
 
-function onDeleteSelected(
-  targets: Array<{ kind: "folder" | "file"; id: number; name: string }>,
-): void {
+function onDeleteSelected(targets: BulkTarget[]): void {
   if (targets.length === 0) return;
   const label = targets.length === 1 ? `"${targets[0]!.name}"` : `${targets.length} items`;
-  if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
-  void actions.deleteMany(targets);
+  askConfirm("Delete", `Delete ${label}? This cannot be undone.`, () =>
+    actions.deleteMany(targets),
+  );
+}
+
+function onCopySelected(targets: BulkTarget[]): void {
+  clipboard.copy(targets);
+  message.info(`Copied ${targets.length} items`);
+}
+
+function onCutSelected(targets: BulkTarget[]): void {
+  clipboard.cut(targets);
+  message.info(`Cut ${targets.length} items`);
+}
+
+// --- file viewer ------------------------------------------------------------
+const viewer = reactive<{ show: boolean; file: FileDto | null }>({ show: false, file: null });
+
+function onViewFile(file: FileDto): void {
+  viewer.file = file;
+  viewer.show = true;
 }
 
 // --- panel + search handlers -----------------------------------------------
@@ -207,16 +261,12 @@ function onUpload(files: File[]): void {
 function onPaste(): void {
   if (tree.selectedId.value !== null) void actions.paste(tree.selectedId.value);
 }
-
-function onDownload(file: FileDto): void {
-  actions.download(file.id);
-}
 </script>
 
 <template>
   <div class="explorer">
     <header class="explorer-header">
-      <h1 class="explorer-brand">Infokes Explorer</h1>
+      <h1 class="explorer-brand">Toku Explorer</h1>
       <div class="explorer-search">
         <SearchBar
           v-model="search.query.value"
@@ -225,6 +275,15 @@ function onDownload(file: FileDto): void {
           @select="onSearchSelect"
         />
       </div>
+      <NButton
+        v-if="theme"
+        size="small"
+        quaternary
+        data-testid="theme-toggle"
+        @click="theme.toggle()"
+      >
+        {{ theme.isDark.value ? "Light" : "Dark" }}
+      </NButton>
     </header>
 
     <div class="explorer-body">
@@ -238,13 +297,19 @@ function onDownload(file: FileDto): void {
           :error="contents.error.value"
           :can-paste="clipboard.hasEntry.value"
           :path="breadcrumb"
+          :has-more-folders="contents.hasMoreFolders.value"
+          :has-more-files="contents.hasMoreFiles.value"
           @open-folder="onOpenFolder"
           @navigate="onBreadcrumbNavigate"
           @new-folder="onToolbarNewFolder"
           @upload="onUpload"
           @paste="onPaste"
-          @download="onDownload"
+          @view-file="onViewFile"
           @delete-selected="onDeleteSelected"
+          @copy-selected="onCopySelected"
+          @cut-selected="onCutSelected"
+          @load-more-folders="contents.loadMoreFolders()"
+          @load-more-files="contents.loadMoreFiles()"
         />
       </main>
     </div>
@@ -267,6 +332,22 @@ function onDownload(file: FileDto): void {
       placeholder="Name"
       confirm-text="Save"
       @submit="onModalSubmit"
+    />
+
+    <FileViewer v-model:show="viewer.show" :file="viewer.file" />
+
+    <ConfirmDialog
+      v-model:show="confirm.show"
+      :title="confirm.title"
+      :message="confirm.message"
+      @confirm="onConfirm"
+    />
+
+    <UndoBar
+      :show="undo.show"
+      :message="undo.message"
+      @undo="onUndo"
+      @dismiss="undo.show = false"
     />
   </div>
 </template>

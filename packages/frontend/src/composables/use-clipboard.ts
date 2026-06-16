@@ -3,29 +3,36 @@ import { computed, ref } from "vue";
 export type ClipboardKind = "folder" | "file";
 export type ClipboardMode = "copy" | "cut";
 
-export interface ClipboardEntry {
+export interface ClipboardItem {
   kind: ClipboardKind;
   id: number;
   name: string;
-  mode: ClipboardMode;
 }
 
-/** Holds the pending copy/cut selection until it is pasted somewhere. */
+/**
+ * Holds the pending copy/cut selection (one or many items) until it is pasted.
+ * A single mode applies to the whole batch.
+ */
 export function useClipboard() {
-  const entry = ref<ClipboardEntry | null>(null);
-  const hasEntry = computed(() => entry.value !== null);
+  const items = ref<ClipboardItem[]>([]);
+  const mode = ref<ClipboardMode>("copy");
 
-  function copy(kind: ClipboardKind, id: number, name: string): void {
-    entry.value = { kind, id, name, mode: "copy" };
+  const hasEntry = computed(() => items.value.length > 0);
+  const count = computed(() => items.value.length);
+
+  function copy(next: ClipboardItem[]): void {
+    items.value = [...next];
+    mode.value = "copy";
   }
 
-  function cut(kind: ClipboardKind, id: number, name: string): void {
-    entry.value = { kind, id, name, mode: "cut" };
+  function cut(next: ClipboardItem[]): void {
+    items.value = [...next];
+    mode.value = "cut";
   }
 
   function clear(): void {
-    entry.value = null;
+    items.value = [];
   }
 
-  return { entry, hasEntry, copy, cut, clear };
+  return { items, mode, hasEntry, count, copy, cut, clear };
 }

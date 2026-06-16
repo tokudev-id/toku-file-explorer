@@ -1,5 +1,5 @@
 import { ref, watch } from "vue";
-import type { FolderSearchResultDto } from "@infokes/shared";
+import type { FolderSearchResultDto } from "@toku/shared";
 import { foldersApi } from "@/api/folders";
 import { ApiError } from "@/api/client";
 

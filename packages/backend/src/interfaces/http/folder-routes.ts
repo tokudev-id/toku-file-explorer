@@ -6,7 +6,7 @@ import type {
   FolderDto,
   FolderSearchResultDto,
   ItemResponse,
-} from "@infokes/shared";
+} from "@toku/shared";
 import type { FolderService } from "../../application/folder-service";
 import { fileToDto, folderToDto, searchResultToDto } from "./mappers";
 

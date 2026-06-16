@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FolderDto } from "@infokes/shared";
+import type { FolderDto } from "@toku/shared";
 
 vi.mock("@/api/folders", () => ({
   foldersApi: { getTree: vi.fn() },
@@ -64,6 +64,23 @@ describe("useFolderTree", () => {
     tree.toggle(1);
     expect(tree.visibleRows.value.map((r) => r.id)).toEqual([1, 2, 4]);
     expect(getTree).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves keyboard focus through the visible rows", async () => {
+    const tree = useFolderTree();
+    await tree.loadTree();
+    // Visible (all expanded): Documents(1), Work(2), Reports(3), Pictures(4).
+    expect(tree.moveFocus(1)).toBe(2);
+    expect(tree.focusedId.value).toBe(2);
+    expect(tree.moveFocus(1)).toBe(3);
+    expect(tree.moveFocus(-1)).toBe(2);
+  });
+
+  it("clamps focus at the edges of the list", async () => {
+    const tree = useFolderTree();
+    await tree.loadTree();
+    tree.focus(1);
+    expect(tree.moveFocus(-1)).toBe(1);
   });
 
   it("reveals a folder by expanding its ancestor chain and selecting it", async () => {

@@ -1,5 +1,5 @@
 import { Elysia, t } from "elysia";
-import type { FileDto, ItemResponse } from "@infokes/shared";
+import type { FileDto, ItemResponse } from "@toku/shared";
 import type { FileService } from "../../application/file-service";
 import { fileToDto } from "./mappers";
 

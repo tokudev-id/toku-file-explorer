@@ -41,7 +41,7 @@ function confirm(): void {
         ref="input"
         v-model:value="value"
         :placeholder="placeholder"
-        @keydown.enter="confirm"
+        @keydown.enter.prevent.stop="confirm"
       />
       <div class="name-modal-actions">
         <NButton size="small" @click="emit('update:show', false)">Cancel</NButton>

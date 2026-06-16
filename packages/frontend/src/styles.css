@@ -16,6 +16,22 @@
   color: var(--text);
 }
 
+.dark {
+  --bg: #1b1d21;
+  --panel: #232629;
+  --border: #34383d;
+  --text: #e6e8ea;
+  --text-muted: #8b9199;
+  --row-hover: #2c3035;
+  --row-selected: #244066;
+  --row-selected-text: #d7e6ff;
+  --folder-icon: #e0a83d;
+  --accent: #5a8dee;
+  --danger: #e06c6c;
+
+  color: var(--text);
+}
+
 * {
   box-sizing: border-box;
 }

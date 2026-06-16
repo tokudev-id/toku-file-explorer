@@ -4,7 +4,7 @@ import type {
   FolderDto,
   FolderSearchResultDto,
   ItemResponse,
-} from "@infokes/shared";
+} from "@toku/shared";
 import { request, toQuery } from "./client";
 
 /**
@@ -22,6 +22,17 @@ export const foldersApi = {
   async getContents(id: number): Promise<FolderContentsDto> {
     const res = await request<ItemResponse<FolderContentsDto>>(`/folders/${id}/contents`);
     return res.data;
+  },
+
+  /** A page of direct subfolders (for "load more"). */
+  async listChildren(
+    parentId: number,
+    limit: number,
+    offset: number,
+  ): Promise<CollectionResponse<FolderDto>> {
+    return request<CollectionResponse<FolderDto>>(
+      `/folders${toQuery({ parentId, limit, offset })}`,
+    );
   },
 
   async search(query: string): Promise<FolderSearchResultDto[]> {

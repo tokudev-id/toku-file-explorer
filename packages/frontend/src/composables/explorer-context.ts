@@ -9,33 +9,38 @@ export interface ContextTarget {
   parentId: number | null;
 }
 
-export interface DragPayload {
+export interface DragItem {
   kind: "folder" | "file";
   id: number;
+  /** The item's current parent, so a move can be undone. */
+  fromParent: number | null;
 }
 
 /** Provided by the explorer so nested rows can raise context menus and drops
  * without each one wiring up the central handlers itself. */
 export interface ExplorerContext {
   openMenu(target: ContextTarget, event: MouseEvent): void;
-  handleDrop(targetFolderId: number, payload: DragPayload): void;
+  /** Commit an inline rename of a folder from the tree. */
+  renameFolder(id: number, name: string): void;
+  /** Drop dragged items onto a folder. `copy` (held modifier) copies instead of moving. */
+  handleDrop(targetFolderId: number, items: DragItem[], copy: boolean): void;
 }
 
 export const ExplorerContextKey: InjectionKey<ExplorerContext> = Symbol("ExplorerContext");
 
-/** Serialise a drag payload onto a drag event. */
-export function writeDragPayload(event: DragEvent, payload: DragPayload): void {
-  event.dataTransfer?.setData("application/json", JSON.stringify(payload));
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+/** Serialise dragged items onto a drag event. */
+export function writeDragPayload(event: DragEvent, items: DragItem[]): void {
+  event.dataTransfer?.setData("application/json", JSON.stringify(items));
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = "copyMove";
 }
 
-/** Read a drag payload back, returning null if the drag carried something else. */
-export function readDragPayload(event: DragEvent): DragPayload | null {
+/** Read dragged items back, returning null if the drag carried something else. */
+export function readDragPayload(event: DragEvent): DragItem[] | null {
   const raw = event.dataTransfer?.getData("application/json");
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as DragPayload;
-    return parsed.kind && typeof parsed.id === "number" ? parsed : null;
+    const parsed = JSON.parse(raw) as DragItem[];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
   } catch {
     return null;
   }

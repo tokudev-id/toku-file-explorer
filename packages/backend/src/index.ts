@@ -9,7 +9,7 @@ const app = buildApp(container.folderService, container.fileService, {
 });
 
 app.listen(config.port);
-console.log(`Infokes Explorer API listening on http://localhost:${config.port}`);
+console.log(`Toku Explorer API listening on http://localhost:${config.port}`);
 console.log(`API docs available at http://localhost:${config.port}/docs`);
 
 async function shutdown(): Promise<void> {

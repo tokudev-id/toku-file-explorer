@@ -1,5 +1,5 @@
 import { computed, reactive, ref } from "vue";
-import type { FolderDto } from "@infokes/shared";
+import type { FolderDto } from "@toku/shared";
 import { foldersApi } from "@/api/folders";
 import { ApiError } from "@/api/client";
 
@@ -40,6 +40,7 @@ export function useFolderTree() {
   const nodes = reactive(new Map<number, TreeNode>());
   const rootIds = ref<number[]>([]);
   const selectedId = ref<number | null>(null);
+  const focusedId = ref<number | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
 
@@ -138,6 +139,11 @@ export function useFolderTree() {
     if (node) node.expanded = true;
   }
 
+  function collapse(id: number): void {
+    const node = nodes.get(id);
+    if (node) node.expanded = false;
+  }
+
   function setExpandedAll(expanded: boolean): void {
     for (const node of nodes.values()) {
       node.expanded = expanded;
@@ -146,6 +152,26 @@ export function useFolderTree() {
 
   function select(id: number): void {
     selectedId.value = id;
+    focusedId.value = id;
+  }
+
+  function focus(id: number): void {
+    focusedId.value = id;
+  }
+
+  /**
+   * Move keyboard focus to the row `delta` positions away in the currently
+   * visible list, returning the newly focused id (or null at the edge).
+   */
+  function moveFocus(delta: number): number | null {
+    const rows = visibleRows.value;
+    if (rows.length === 0) return null;
+    const anchor = focusedId.value ?? selectedId.value ?? rows[0]!.id;
+    const currentIndex = rows.findIndex((row) => row.id === anchor);
+    const nextIndex = Math.min(rows.length - 1, Math.max(0, currentIndex + delta));
+    const next = rows[nextIndex]!.id;
+    focusedId.value = next;
+    return next;
   }
 
   /** Reveal a folder reached via search by expanding its ancestor chain. */
@@ -160,6 +186,7 @@ export function useFolderTree() {
     nodes,
     rootIds,
     selectedId,
+    focusedId,
     loading,
     error,
     isReady,
@@ -169,9 +196,12 @@ export function useFolderTree() {
     reload,
     toggle,
     expand,
+    collapse,
     expandAll: () => setExpandedAll(true),
     collapseAll: () => setExpandedAll(false),
     select,
+    focus,
+    moveFocus,
     reveal,
   };
 }

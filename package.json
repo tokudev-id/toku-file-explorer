@@ -1,5 +1,5 @@
 {
-  "name": "infokes-explorer",
+  "name": "toku-explorer",
   "version": "1.0.0",
   "private": true,
   "description": "Windows Explorer style folder browser. Bun + Elysia + Vue 3 monorepo.",

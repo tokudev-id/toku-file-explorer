@@ -5,6 +5,13 @@
  * present and well-formed instead of defensively re-checking it.
  */
 
+import { isAbsolute, resolve } from "node:path";
+
+// The backend package root (this file is at src/infrastructure/config/env.ts),
+// used to anchor a relative STORAGE_DIR so the location is the same no matter
+// which directory the process is started from.
+const PACKAGE_ROOT = resolve(import.meta.dir, "../../..");
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value || value.trim() === "") {
@@ -35,6 +42,10 @@ export function loadConfig(): AppConfig {
     databaseUrl: required("DATABASE_URL"),
     port: optionalNumber("PORT", 3000),
     corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
-    storageDir: process.env.STORAGE_DIR ?? "storage",
+    storageDir: resolveStorageDir(process.env.STORAGE_DIR ?? "storage"),
   };
+}
+
+function resolveStorageDir(dir: string): string {
+  return isAbsolute(dir) ? dir : resolve(PACKAGE_ROOT, dir);
 }

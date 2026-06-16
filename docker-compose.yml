@@ -1,20 +1,20 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: infokes-postgres
+    container_name: toku-postgres
     environment:
-      POSTGRES_USER: infokes
-      POSTGRES_PASSWORD: infokes
-      POSTGRES_DB: infokes_explorer
+      POSTGRES_USER: toku
+      POSTGRES_PASSWORD: toku
+      POSTGRES_DB: toku_explorer
     ports:
       - "5432:5432"
     volumes:
-      - infokes-pgdata:/var/lib/postgresql/data
+      - toku-pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U infokes -d infokes_explorer"]
+      test: ["CMD-SHELL", "pg_isready -U toku -d toku_explorer"]
       interval: 5s
       timeout: 5s
       retries: 5
 
 volumes:
-  infokes-pgdata:
+  toku-pgdata:

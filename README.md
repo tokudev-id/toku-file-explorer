@@ -1,4 +1,4 @@
-# Infokes Explorer
+# Toku Explorer
 
 A Windows Explorer style folder browser. The page is split into two panels: the
 left panel holds the folder tree, the right panel shows the direct contents
@@ -22,7 +22,7 @@ set-based query and virtualised rendering (see Architecture below).
 ## Repository layout
 
 ```
-infokes/
+toku/
   packages/
     shared/     API contracts shared by backend and frontend
     backend/    Elysia API (domain / application / infrastructure / interfaces)
@@ -56,8 +56,8 @@ infokes/
    existing local PostgreSQL instance and create the databases:
 
    ```
-   createdb infokes_explorer
-   createdb infokes_explorer_test
+   createdb toku_explorer
+   createdb toku_explorer_test
    ```
 
 3. Apply the schema and seed sample data:

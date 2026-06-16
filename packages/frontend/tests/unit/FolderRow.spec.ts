@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { mount } from "@vue/test-utils";
-import type { FolderDto } from "@infokes/shared";
+import type { FolderDto } from "@toku/shared";
 import FolderRow from "@/components/explorer/FolderRow.vue";
 import type { TreeNode } from "@/composables/use-folder-tree";
 import { FolderTreeKey } from "@/composables/tree-key";
+import { ExplorerContextKey } from "@/composables/explorer-context";
 
 function folder(id: number, name: string, hasChildren: boolean): FolderDto {
   return { id, name, parentId: null, hasChildren };
@@ -17,17 +18,23 @@ function node(folderDto: FolderDto, overrides: Partial<TreeNode> = {}): TreeNode
 function fakeTree(nodes: Record<number, TreeNode>, selected: number | null = null) {
   return {
     selectedId: ref(selected),
+    focusedId: ref<number | null>(null),
     getNode: (id: number) => nodes[id],
     toggle: vi.fn(),
+    expand: vi.fn(),
     select: vi.fn(),
   };
 }
 
-function mountRow(tree: ReturnType<typeof fakeTree>, id = 1, depth = 0) {
-  return mount(FolderRow, {
-    props: { id, depth },
-    global: { provide: { [FolderTreeKey as symbol]: tree } },
-  });
+function mountRow(
+  tree: ReturnType<typeof fakeTree>,
+  id = 1,
+  depth = 0,
+  explorer?: Record<string, unknown>,
+) {
+  const provide: Record<symbol, unknown> = { [FolderTreeKey as symbol]: tree };
+  if (explorer) provide[ExplorerContextKey as symbol] = explorer;
+  return mount(FolderRow, { props: { id, depth }, global: { provide } });
 }
 
 describe("FolderRow", () => {
@@ -70,5 +77,18 @@ describe("FolderRow", () => {
     const tree = fakeTree({ 1: node(folder(1, "Documents", true)) }, 1);
     const wrapper = mountRow(tree);
     expect(wrapper.find("[data-testid=tree-row]").classes()).toContain("is-selected");
+  });
+
+  it("renames inline on label double-click then Enter", async () => {
+    const tree = fakeTree({ 1: node(folder(1, "Work", true)) });
+    const renameFolder = vi.fn();
+    const wrapper = mountRow(tree, 1, 0, { renameFolder });
+
+    await wrapper.find("[data-testid=tree-label]").trigger("dblclick");
+    const input = wrapper.find("[data-testid=tree-rename]");
+    expect(input.exists()).toBe(true);
+    await input.setValue("Renamed");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(renameFolder).toHaveBeenCalledWith(1, "Renamed");
   });
 });
